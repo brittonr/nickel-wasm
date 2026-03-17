@@ -319,6 +319,44 @@ impl<EC: EvalCache> Program<EC> {
         })
     }
 
+    /// Like [`Self::new_from_input`], but uses the provided [`CacheHub`] instead of creating a
+    /// new one. This allows injecting a custom [`SourceIO`](crate::cache::SourceIO) provider.
+    pub fn new_from_input_with_cache<T, S>(
+        input: Input<T, S>,
+        cache: CacheHub,
+        trace: impl Write + 'static,
+        reporter: impl Reporter<(Warning, Files)> + 'static,
+    ) -> std::io::Result<Self>
+    where
+        T: Read,
+        S: Into<OsString>,
+    {
+        increment!("Program::new");
+        let mut cache = cache;
+
+        let main_id = match input {
+            Input::Path(path) => {
+                let path = path.into();
+                let format = InputFormat::from_path(&path).unwrap_or_default();
+                cache.sources.add_file(path, format)?
+            }
+            Input::Source(source, name, format) => {
+                let path = PathBuf::from(name.into());
+                cache
+                    .sources
+                    .add_source(SourcePath::Path(path, format), source)?
+            }
+        };
+
+        Ok(Self {
+            main_id,
+            vm_ctxt: VmContext::new(cache, trace, reporter),
+            overrides: Vec::new(),
+            field: FieldPath::new(),
+            contracts: Vec::new(),
+        })
+    }
+
     /// Constructor that abstracts over an iterator of Inputs (file, strings, etc). Published for
     /// those that need abstraction over the kind of Input or want to mix multiple different kinds
     /// of Input.
