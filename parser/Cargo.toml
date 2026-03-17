@@ -1,49 +1,29 @@
 [package]
 name = "nickel-lang-parser"
-description = "The Nickel parser"
 version = "0.2.0"
-authors.workspace = true
-edition.workspace = true
-homepage.workspace = true
-keywords.workspace = true
-license.workspace = true
-repository.workspace = true
-readme.workspace = true
+edition = "2024"
 
 [features]
-metrics = ["dep:metrics", "dep:metrics-util"]
-clap = ["dep:clap"]
-nix-experimental = []
+default = []
 
 [dependencies]
-bumpalo.workspace = true
-clap = { workspace = true, features = ["derive"], optional = true }
-codespan.workspace = true
-codespan-reporting.workspace = true
-indexmap.workspace = true
-lalrpop-util.workspace = true
-logos.workspace = true
-malachite.workspace = true
-metrics = { workspace = true, optional = true }
-metrics-util = { workspace = true, optional = true }
-nickel-lang-vector.workspace = true
-ouroboros.workspace = true
-pretty.workspace = true
-regex.workspace = true
-saphyr-parser.workspace = true
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
-simple-counter.workspace = true
-toml_edit.workspace = true
-typed-arena.workspace = true
+bumpalo = "3.17.0"
+codespan = { version = "0.13", features = ["serialization"] }
+codespan-reporting = { version = "0.13", features = ["serialization"] }
+indexmap = "2.8"
+lalrpop-util = "0.22.1"
+logos = "0.16"
+malachite = "0.9"
+nickel-lang-vector = { path = "../vector" }
+ouroboros = "0.18.5"
+pretty = "0.12.4"
+regex = "1"
+saphyr-parser = "0.0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+simple-counter = "0.1.0"
+toml_edit = { version = "0.24.0", features = ["parse"] }
+typed-arena = "2.0.2"
 
 [build-dependencies]
-lalrpop.workspace = true
-
-[dev-dependencies]
-assert_matches.workspace = true
-nickel-lang-utils.workspace = true
-test-generator.workspace = true
-indoc.workspace = true
-insta = { workspace = true, features = ["filters"] }
-pretty_assertions.workspace = true
+lalrpop = "0.22.1"
