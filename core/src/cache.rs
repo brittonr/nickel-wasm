@@ -44,6 +44,7 @@ use std::{
     result::Result,
     sync::Arc,
     time::SystemTime,
+    // Arc used for SourceIO in SourceCache
 };
 
 use ouroboros::self_referencing;
@@ -228,6 +229,35 @@ impl TermCache {
 /// use it as the path: `format!({IN_MEMORY_SOURCE_PATH_PREFIX}{src_name})`.
 pub const IN_MEMORY_SOURCE_PATH_PREFIX: &str = "%inmem_src%:";
 
+/// Trait abstracting filesystem operations for [`SourceCache`].
+///
+/// The default implementation ([`StdSourceIO`]) delegates to `std::fs` / `std::env`. Alternative
+/// implementations can route through a WASM host ABI, in-memory filesystem, etc.
+pub trait SourceIO: Send + Sync {
+    /// Return the current working directory (used to resolve relative import paths).
+    fn current_dir(&self) -> io::Result<PathBuf>;
+    /// Read the entire contents of a file into a string.
+    fn read_to_string(&self, path: &Path) -> io::Result<String>;
+    /// Return the last-modified timestamp of a file (used for cache invalidation).
+    fn metadata_timestamp(&self, path: &Path) -> io::Result<SystemTime>;
+}
+
+/// Default [`SourceIO`] that delegates to `std::fs` and `std::env`.
+#[derive(Clone)]
+pub struct StdSourceIO;
+
+impl SourceIO for StdSourceIO {
+    fn current_dir(&self) -> io::Result<PathBuf> {
+        std::env::current_dir()
+    }
+    fn read_to_string(&self, path: &Path) -> io::Result<String> {
+        std::fs::read_to_string(path)
+    }
+    fn metadata_timestamp(&self, path: &Path) -> io::Result<SystemTime> {
+        std::fs::metadata(path)?.modified()
+    }
+}
+
 /// The source cache handles reading textual data from the file system or other sources and storing
 /// it in a [Files] instance.
 ///
@@ -250,10 +280,17 @@ pub struct SourceCache {
     pub packages: HashMap<FileId, PathBuf>,
     /// The map used to resolve package imports.
     pub package_map: Option<PackageMap>,
+    /// IO provider for filesystem operations (path normalization, file reading, timestamps).
+    pub io: Arc<dyn SourceIO>,
 }
 
 impl SourceCache {
     pub fn new() -> Self {
+        Self::with_io(Arc::new(StdSourceIO))
+    }
+
+    /// Create a `SourceCache` with a custom [`SourceIO`] provider.
+    pub fn with_io(io: Arc<dyn SourceIO>) -> Self {
         let files =
             Files::new(crate::stdlib::modules().map(|m| (m.file_name().to_owned(), m.content())));
         SourceCache {
@@ -263,6 +300,7 @@ impl SourceCache {
             import_paths: Vec::new(),
             packages: HashMap::new(),
             package_map: None,
+            io,
         }
     }
 
@@ -292,7 +330,7 @@ impl SourceCache {
         format: InputFormat,
         timestamp: SystemTime,
     ) -> io::Result<FileId> {
-        let contents = std::fs::read_to_string(&path)?;
+        let contents = self.io.read_to_string(&path)?;
         let file_id = self.files.add(&path, contents);
 
         self.file_paths
@@ -317,8 +355,8 @@ impl SourceCache {
         format: InputFormat,
     ) -> io::Result<FileId> {
         let path = path.into();
-        let timestamp = timestamp(&path)?;
-        let normalized = normalize_path(&path)?;
+        let timestamp = timestamp_with_io(&path, self.io.as_ref())?;
+        let normalized = normalize_path_with_io(&path, self.io.as_ref())?;
         self.add_normalized_file(normalized, format, timestamp)
     }
 
@@ -347,7 +385,7 @@ impl SourceCache {
         format: InputFormat,
     ) -> io::Result<CacheOp<FileId>> {
         let path = path.into();
-        let normalized = normalize_path(&path)?;
+        let normalized = normalize_path_with_io(&path, self.io.as_ref())?;
 
         // Try to fetch a generated source if the path starts with a hardcoded prefix
         let generated_entry = path
@@ -498,12 +536,12 @@ impl SourceCache {
             | Some(NameIdEntry {
                 source: SourceKind::MemoryClosed,
                 ..
-            }) => Ok(SourceState::Stale(timestamp(name)?)),
+            }) => Ok(SourceState::Stale(timestamp_with_io(name, self.io.as_ref())?)),
             Some(NameIdEntry {
                 id,
                 source: SourceKind::Filesystem(ts),
             }) => {
-                let new_timestamp = timestamp(name)?;
+                let new_timestamp = timestamp_with_io(name, self.io.as_ref())?;
                 if ts == &new_timestamp {
                     Ok(SourceState::UpToDate(*id))
                 } else {
@@ -767,6 +805,19 @@ impl CacheHub {
         CacheHub {
             terms: TermCache::new(),
             sources: SourceCache::new(),
+            asts: AstCache::empty(),
+            wildcards: WildcardsCache::new(),
+            import_data: ImportData::new(),
+            #[cfg(debug_assertions)]
+            skip_stdlib: false,
+        }
+    }
+
+    /// Create a `CacheHub` with a custom [`SourceIO`] provider.
+    pub fn with_io(io: Arc<dyn SourceIO>) -> Self {
+        CacheHub {
+            terms: TermCache::new(),
+            sources: SourceCache::with_io(io),
             asts: AstCache::empty(),
             wildcards: WildcardsCache::new(),
             import_data: ImportData::new(),
@@ -2151,9 +2202,17 @@ pub trait AstImportResolver {
 ///
 /// The returned path will be an absolute path.
 pub fn normalize_path(path: impl Into<PathBuf>) -> std::io::Result<PathBuf> {
+    normalize_path_with_io(path, &StdSourceIO)
+}
+
+/// Like [`normalize_path`], but uses a custom [`SourceIO`] for the current directory lookup.
+pub fn normalize_path_with_io(
+    path: impl Into<PathBuf>,
+    io: &dyn SourceIO,
+) -> std::io::Result<PathBuf> {
     let mut path = path.into();
     if path.is_relative() {
-        path = std::env::current_dir()?.join(path);
+        path = io.current_dir()?.join(path);
     }
     Ok(normalize_abs_path(&path))
 }
@@ -2232,9 +2291,15 @@ pub fn normalize_rel_path(path: &Path) -> PathBuf {
     parents
 }
 
-/// Returns the timestamp of a file. Return `None` if an IO error occurred.
+/// Returns the timestamp of a file using `std::fs`. Return `None` if an IO error occurred.
 pub fn timestamp(path: impl AsRef<OsStr>) -> io::Result<SystemTime> {
     fs::metadata(path.as_ref())?.modified()
+}
+
+/// Like [`timestamp`], but uses a custom [`SourceIO`] provider.
+pub fn timestamp_with_io(path: impl AsRef<OsStr>, io: &dyn SourceIO) -> io::Result<SystemTime> {
+    let p: &Path = Path::new(path.as_ref());
+    io.metadata_timestamp(p)
 }
 
 /// As RFC007 is being rolled out, the typechecker now needs to operate on the new AST. We need a
