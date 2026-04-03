@@ -217,7 +217,7 @@
   # record contracts.
   "$record_contract" = fun record_contract =>
     fun label value =>
-      'Ok (%record/merge_contract% label value record_contract),
+      %record/merge_contract% label value record_contract,
 
   # Contract for a static record type `{ field1: T1, field2: T2, ... }`.
   #
