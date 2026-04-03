@@ -43,22 +43,15 @@
   # for `T`.
   "$array" = fun Element =>
     fun label value =>
-      if %typeof% value == 'Array then
-        'Ok (
-          %contract/array_lazy_apply%
-            (%label/go_array% label)
-            value
-            Element
-        )
-      else
-        'Error { message = "expected an array" },
+      'Ok (
+        %contract/array_lazy_apply%
+          (%label/go_array% label)
+          value
+          Element
+      ),
 
   # A specialized version of `$array $dyn`, but which is constant time.
-  "$array_dyn" = fun _label value =>
-    if %typeof% value == 'Array then
-      'Ok value
-    else
-      'Error { message = "expected an array" },
+  "$array_dyn" = fun _label value => 'Ok value,
 
   # Contract for the function type `Domain -> Codomain`.
   "$func" = fun Domain Codomain =>
