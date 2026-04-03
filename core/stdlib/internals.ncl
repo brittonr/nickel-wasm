@@ -217,10 +217,7 @@
   # record contracts.
   "$record_contract" = fun record_contract =>
     fun label value =>
-      if %typeof% value == 'Record then
-        %record/merge_contract% label value record_contract
-      else
-        'Error { message = "expected a Record" },
+      'Ok (%record/merge_contract% label value record_contract),
 
   # Contract for a static record type `{ field1: T1, field2: T2, ... }`.
   #
@@ -236,7 +233,6 @@
 
     fun field_contracts tail_wrapper has_tail =>
       fun label value =>
-        if %typeof% value == 'Record then
           # [^split-right-tail]: Note that `record/split_pair` propagates the
           # record tails. `field_contracts` is built by the interpreter, and
           # should never have a tail, but `value` will have a tail if the
@@ -273,47 +269,35 @@
             # Note that the tail_wrapper has the same type as a custom contract
             # and thus properly wraps the result in `'Ok`, so we can call it
             # directly
-            tail_wrapper extra_fields label fields_with_contracts
-        else
-          'Error { message = "expected a record" },
+            tail_wrapper extra_fields label fields_with_contracts,
 
   # Dictionary contract for `{_ | T}`. The contracts are mapped onto fields'
   # metadata.
   "$dict_contract" = fun Contract =>
     fun label value =>
-      if %typeof% value == 'Record then
-        'Ok (
-          %contract/record_lazy_apply%
-            (%label/go_dict% label)
-            value
-            (fun _field => Contract)
-        )
-      else
-        'Error { message = "not a record" },
+      'Ok (
+        %contract/record_lazy_apply%
+          (%label/go_dict% label)
+          value
+          (fun _field => Contract)
+      ),
 
   # Dictionary contract for `{_ : T}`. The contracts are mapped directly onto
   # the fields' values, which makes it more eager (in some specific sense - this
   # contract is still lazy/delayed) than `$dict_contract`.
   "$dict_type" = fun Contract =>
     fun label value =>
-      if %typeof% value == 'Record then
-        'Ok (
-          %record/map%
-            value
-            (fun _field field_value =>
-              %contract/apply% Contract (%label/go_dict% label) field_value
-            )
-        )
-      else
-        'Error { message = "not a record" },
+      'Ok (
+        %record/map%
+          value
+          (fun _field field_value =>
+            %contract/apply% Contract (%label/go_dict% label) field_value
+          )
+      ),
 
   # A specialized version of either `{_ | Dyn}` or `{_ : Dyn}` (which are
   # equivalent), but which is constant time.
-  "$dict_dyn" = fun label value =>
-    if %typeof% value == 'Record then
-      'Ok value
-    else
-      'Error { message = "not a record" },
+  "$dict_dyn" = fun label value => 'Ok value,
 
   # Tail wrapper for a polymorphic tail. Wrappers are used in the implementation
   # of the contract for static record types, and have the same return type as
