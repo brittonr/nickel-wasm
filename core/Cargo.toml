@@ -9,6 +9,17 @@ bench = false
 
 [features]
 default = []
+# Stub features — the workspace crates reference these but they pull in native
+# deps incompatible with wasm. Kept as no-ops so `cargo test` resolves.
+clap = []
+markdown = []
+repl = []
+repl-wasm = []
+doc = []
+format = []
+metrics = []
+nix-experimental = []
+benchmark-ci = []
 
 [build-dependencies]
 lalrpop = "0.22.1"
@@ -48,6 +59,14 @@ strip-ansi-escapes = "0.2.1"
 strsim = "0.11"
 bumpalo = "3.17.0"
 paste = "1.0"
+
+[dev-dependencies]
+pretty_assertions = "1.4.1"
+assert_matches = "1.5.0"
+criterion = "0.5"
+nickel-lang-utils = { path = "../utils" }
+similar = "2.7.0"
+test-generator = "0.3.1"
 
 [lints.clippy]
 new_without_default = "allow"
