@@ -32,11 +32,3 @@ typed-arena = "2.0.2"
 
 [build-dependencies]
 lalrpop = "0.22.1"
-
-[dev-dependencies]
-assert_matches = "1.5.0"
-nickel-lang-utils = { path = "../utils" }
-test-generator = "0.3.1"
-indoc = "2"
-insta = { version = "1.42", features = ["filters"] }
-pretty_assertions = "1.4.1"

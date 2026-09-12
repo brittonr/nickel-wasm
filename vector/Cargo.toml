@@ -9,9 +9,3 @@ bench = false
 [dependencies]
 imbl-sized-chunks = "0.1"
 serde = "1.0.164"
-
-[dev-dependencies]
-arbitrary = { version = "1.4", features = ["derive"] }
-arbtest = "0.3"
-criterion = "0.5"
-rpds = "1.1.0"

@@ -18,10 +18,6 @@ form the `wasm-vendor` branch commits and `onix-wasm/default.nix` expects:
     layout, so they must stay in monorepo form here.
 
 Reads manifests with `git show` and writes them to the working tree.
-
-Usage, from the repository root:
-
-    python3 scripts/derive-vendored-manifests.py
 """
 
 from __future__ import annotations
@@ -40,6 +36,15 @@ DEP_SECTIONS = {
     "dev-dependencies",
     "target",
 }
+
+# `core/` keeps its dev-dependencies: they are wanted for local `cargo test`,
+# and `onix-wasm/default.nix` strips the section before the wasm build.
+# `parser/` and `vector/` drop theirs instead, because they depend on
+# `nickel-lang-utils`, `insta`, and `arbitrary`, which the josh filter
+# (`::core/ ::parser/ ::vector/`) does not sync into the vendored subtree.
+# Leaving them in makes cargo fail to resolve the workspace before any build
+# starts.
+KEEP_DEV_DEPS = {"core"}
 
 
 def git_show(rev: str, path: str) -> str:
@@ -122,11 +127,16 @@ def transform(crate: str, workspace: dict) -> tuple[str, list[str]]:
             # `[dev-dependencies]` at build time. The established transform
             # drops them, so match it.
             skip = section == "bench"
+            if section == "dev-dependencies" and crate not in KEEP_DEV_DEPS:
+                skip = True
+                notes.append(f"{crate}: dropped [dev-dependencies]") 
             if not skip:
                 out.append(line)
             continue
 
         if section == "bench":
+            continue
+        if section == "dev-dependencies" and crate not in KEEP_DEV_DEPS:
             continue
 
         if section == "package":
