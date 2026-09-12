@@ -155,6 +155,14 @@ def transform(crate: str, workspace: dict) -> tuple[str, list[str]]:
             if key in ("name", "version"):
                 out.append(line)
                 continue
+            # An SPDX licence declaration is not ordinary package metadata: it
+            # states the terms the vendored copy ships under, so it survives the
+            # transform even though provenance fields are dropped. It is a plain
+            # string, so it needs no workspace to inherit from.
+            if key in ("license", "license.workspace"):
+                out.append(f'license = "{ws_pkg["license"]}"')
+                notes.append(f"{crate}: restored license = {ws_pkg['license']}")
+                continue
             notes.append(f"{crate}: dropped package metadata '{key}'")
             continue
 
